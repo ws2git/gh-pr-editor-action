@@ -1,0 +1,22 @@
+name: 'Edit PR with GH CLI'
+description: 'Action para editar um Pull Request existente usando o comando gh pr edit e seus flags.'
+author: 'rmottanet'
+
+inputs:
+  pr_identifier:
+    description: 'Identificador do Pull Request: Número do PR, URL, ou nome da branch. Campo obrigatório.'
+    required: true
+  edit_options:
+    description: 'Flags e argumentos do gh pr edit como uma única string (Ex: --title "Novo Título" --add-project "Roadmap").'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run pr-editor.sh
+      shell: bash
+      run: |
+        chmod +x ${{ github.action_path }}/pr-editor.sh
+        ${{ github.action_path }}/pr-editor.sh \
+          "${{ inputs.pr_identifier }}" \
+          ${{ inputs.edit_options }}
