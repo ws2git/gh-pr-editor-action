@@ -1,37 +1,30 @@
-# PR Editor Action
+# gh PR Editor Action
 
-This GitHub Action allows you to automatically **edit existing Pull Requests** using the flexible power of the GitHub CLI (`gh pr edit`). It is designed as a composite action for easy reuse in any workflow.
+This GitHub Action is useful for teams who want to **programmatically update and manage existing Pull Requests** directly within their CI/CD workflows, leveraging the official GitHub CLI for robust operations.
+
+---
 
 ## ✨ Features
 
-  * **Full `gh pr edit` Support:** Leverage the official GitHub CLI for robust editing, supporting flags like `--title`, `--base`, `--add-label`, `--add-project`, and more.
-  * **Flexible Identification:** Edit a PR using its **number**, **URL**, or the associated **branch name**.
-  * **Composite Action:** Simple integration and high reusability across any GitHub Actions workflow.
+- **Full `gh pr edit` Support**: Leverages the official **GitHub CLI** for robust editing, supporting flags like `--title`, `--base`, `--add-label`, and more.
+- **Flexible Identification**: Edit a PR using its **number**, **URL**, or the associated **branch name**.
+- **Simple Integration**: One-step usage as a **Composite Action** in any workflow.
+- **Powered by GitHub CLI**: Uses the official [GitHub CLI](https://cli.github.com/manual/) for secure Pull Request management.
+- **Organization-wide**: Can be used across any repository.
 
 
-## 🛠️ Requirements
+## 🛠️ Usage
 
-  * **GitHub CLI (`gh`):** This action requires the GitHub CLI to be available in the runner environment. All official GitHub-hosted Ubuntu runners (`ubuntu-latest`) already include `gh` by default.
+### 1. **Prerequisites**
 
-  * **Authentication Token:** The action uses the GitHub CLI, which requires an authentication token via the `GH_TOKEN` environment variable. You must ensure the token has **adequate permissions** (scopes) for the desired operation:
-
-      * General editing requires `pull-requests: write`.
-      * Editing project links (`--add-project`, `--remove-project`) requires the `project` scope.
-
-    > **Example Authentication:**
-
-    > ```yaml
-    > env:
-    >   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} 
-    > ```
+- This action expects the [GitHub CLI (`gh`)](https://cli.github.com/) to be available (it is pre-installed on all GitHub-hosted runners, e.g., `ubuntu-latest`).
+- The environment variable `GH_TOKEN` must be set to a valid GitHub token with the required **write permissions** for Pull Requests.
 
 
-## Usage Example
-
-Below is a complete workflow example that demonstrates how to use this action:
+### 2. **Example Workflow Integration**
 
 ```yaml
-name: Test PR Editor Action
+name: Test gh PR Editor Action
 
 on:
   workflow_dispatch:
@@ -56,54 +49,59 @@ jobs:
           edit_options: '--title "Test" --body "testing"'
 ```
 
-## 💡 How it works
+## 📥 Inputs
 
-This action is structured as a **composite action** running a simple, yet robust, **Shell script** to execute the editing operation.
+| Name | Required | Description |
+|---|---|---|
+| `pr_identifier` | Yes | The target Pull Request identifier (number, URL, or branch name). |
+| `edit_options` | No | A single string containing all the desired `gh pr edit` flags and their values (e.g., `--title "New Title" --add-label "ready"`). |
 
-1.  **Input Handling (Action):** The action receives two key inputs:
+## ⚙️ How It Works
 
-      * `pr_identifier`: The target Pull Request (PR) identifier (number, URL, or branch name).
-      * `edit_options`: A single string containing all the desired `gh pr edit` flags and their values (e.g., `--title "New Title" --add-label "ready"`).
+Internally, this action is a **Composite Action** that executes a shell command. It constructs the final `gh pr edit` command by combining the `pr_identifier` input with the `edit_options` input, and explicitly sets the repository context.
 
-2.  **Script Execution (`pr-editor.sh`):**
+**Script logic (Executed in `action.yml`):**
 
-      * The composite action executes the bundled Shell script (`pr-editor.sh`).
-      * The action passes the **PR Identifier** as the first positional argument (`$1`) and the **Edit Options** string as the subsequent arguments.
-      * Inside the script, the `shift` command is used to remove the identifier (`$1`), leaving only the edit options in the remaining positional arguments (`$@`).
+```bash
+gh pr edit "$PR_IDENTIFIER" --repo "$GITHUB_REPOSITORY" $EDIT_OPTIONS
+```
 
-3.  **GitHub CLI Command:**
+If the required `pr_identifier` parameter is missing, the action will fail immediately due to the `required: true` setting in the `action.yml`. If the `GH_TOKEN` is missing or lacks sufficient permissions, the `gh` command will exit with an error.
 
-      * The script constructs and executes the final command using the **GitHub CLI**:
-        ```bash
-        gh pr edit "$PR_IDENTIFIER" --repo "$GITHUB_REPOSITORY" "$@"
-        ```
-      * The `$GITHUB_REPOSITORY` environment variable (automatically set by GitHub Actions) is used to explicitly define the repository context.
-      * Crucially, using `"$@"` (with quotes) ensures that all edit flags, including those containing spaces (like a title: `--title "New Title"`), are correctly passed as a single set of arguments to the `gh pr edit` command.
+## 🛡️ Security and Authentication
 
-4.  **Completion:** The action logs the result and completes. The operation relies on the `GH_TOKEN` environment variable for authentication and necessary permissions.
+This Action uses the **GitHub CLI (`gh`)** to perform the editing operation, and `gh` requires the authentication token to be provided through the **environment variable `GH_TOKEN`**.
+
+**Recommended**: For operations within the current repository, use the default token **`${{ github.token }}`**. This token has restricted, temporary permissions (based on the workflow's `permissions` block), which minimizes security risk.
+
+```yaml
+env:
+  GH_TOKEN: ${{ github.token }}
+```
+
+**Crucial Permission Scopes**: To edit a Pull Request, you **must** grant the necessary write permissions in your workflow:
+
+```yaml
+permissions:
+  pull-requests: write # Required for editing PR details (title, body, labels, etc.)
+```
+
+**Advanced Operations/External Repositories**: If you need elevated permissions (e.g., editing repository **Projects**) or access to external repositories, pass a **PAT** (Personal Access Token) stored as a **Secret**:
+
+```yaml
+env:
+  GH_TOKEN: ${{ secrets.MY_PAT_SECRET }}
+```
+
+**Never expose the PAT in plain text.**
 
 -----
 
-## 📝 Notes
+## 🔗 Related Documentation
 
-### Passing Multiple Edit Options
+  * [GitHub Actions Contexts](https://docs.github.com/en/actions/learn-github-actions/contexts)
+  * [GitHub CLI `gh pr edit` Command](https://cli.github.com/manual/gh_pr_edit)
 
-When defining the `edit_options` input, ensure you pass the entire set of flags and arguments as a **single, properly quoted string**. The composite action handles the string as a collection of arguments for the underlying shell script.
+## ❓ Support
 
-**✅ Correct format (Recommended):**
-
-```yaml
-# Passes all flags as one string
-edit_options: '--title "New_Title" --add-project "Roadmap"'
-```
-
-### Authentication and Permissions
-
-  * The action uses the `GH_TOKEN` environment variable to authenticate with the GitHub CLI. In most cases, passing the default token is sufficient: `GH_TOKEN: ${{ github.token }}`.
-  * **Permission Scopes:** When running the workflow, you must explicitly grant the necessary write permissions to the token. For example, to edit a PR's title and labels, you need:
-    ```yaml
-    permissions:
-      pull-requests: write # Required for editing PR details
-    ```
-  * If you need to edit **Projects**, you may need to use a Personal Access Token (PAT) with the `project` scope, as the default `github.token` often has limited project-related permissions.
-
+If you find a bug or have a question, [open an issue](https://github.com/ws2git/gh-pr-editor-action/issues).
